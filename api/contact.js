@@ -1,7 +1,5 @@
-const nodemailer = require('nodemailer');
-
 const MAX = 12000;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_RE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[c]));
@@ -15,8 +13,11 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: 'Metodo non consentito.' });
   }
 
-  const { GMAIL_USER, GMAIL_APP_PASSWORD } = process.env;
-  if (!GMAIL_USER || !GMAIL_APP_PASSWORD) {
+  const { RESEND_API_KEY } = process.env;
+  const from = process.env.RESEND_FROM || 'onboarding@resend.dev';
+  const to = process.env.RESEND_TO || 'dmontemiglio@notariato.it';
+
+  if (!RESEND_API_KEY) {
     return res.status(503).json({ error: 'Il servizio di invio non è ancora configurato. Contatta direttamente lo Studio.' });
   }
 
@@ -40,17 +41,6 @@ module.exports = async function handler(req, res) {
       return res.status(400).json({ error: 'La richiesta è troppo lunga.' });
     }
 
-    const transporter = nodemailer.createTransport({
-      service: 'gmail',
-      auth: {
-        user: GMAIL_USER,
-        pass: GMAIL_APP_PASSWORD.replace(/\s/g, '')
-      },
-      connectionTimeout: 10000,
-      greetingTimeout: 10000,
-      socketTimeout: 15000
-    });
-
     const text = [
       'NUOVA RICHIESTA DAL SITO DELLO STUDIO NOTARILE',
       '',
@@ -64,28 +54,41 @@ module.exports = async function handler(req, res) {
       messaggio || 'Nessun messaggio aggiuntivo',
       '',
       'La persona ha confermato di aver letto l’informativa privacy.'
-    ].join('\n');
+    ].join('\\n');
 
-    await transporter.sendMail({
-      from: { name: 'Studio Notarile Daria Montemiglio', address: GMAIL_USER },
-      to: 'dmontemiglio@notariato.it',
-      replyTo: email,
-      subject: 'Richiesta appuntamento - ' + nome,
-      text,
-      html: '<h2>Nuova richiesta dal sito</h2>' +
-        '<p><strong>Nome:</strong> ' + escapeHtml(nome) + '</p>' +
-        '<p><strong>Email:</strong> ' + escapeHtml(email) + '</p>' +
-        '<p><strong>Telefono:</strong> ' + escapeHtml(telefono || 'Non indicato') + '</p>' +
-        '<p><strong>Sede preferita:</strong> ' + escapeHtml(sede || 'Non indicata') + '</p>' +
-        '<p><strong>Argomento:</strong> ' + escapeHtml(argomento || 'Non indicato') + '</p>' +
-        '<p><strong>Messaggio:</strong><br>' + escapeHtml(messaggio || 'Nessun messaggio aggiuntivo').replace(/\n/g, '<br>') + '</p>' +
-        '<p>La persona ha confermato di aver letto l’informativa privacy.</p>'
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + RESEND_API_KEY,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        from: 'Studio Notarile Daria Montemiglio <' + from + '>',
+        to: [to],
+        reply_to: email,
+        subject: 'Richiesta appuntamento - ' + nome,
+        text,
+        html: '<h2>Nuova richiesta dal sito</h2>' +
+          '<p><strong>Nome:</strong> ' + escapeHtml(nome) + '</p>' +
+          '<p><strong>Email:</strong> ' + escapeHtml(email) + '</p>' +
+          '<p><strong>Telefono:</strong> ' + escapeHtml(telefono || 'Non indicato') + '</p>' +
+          '<p><strong>Sede preferita:</strong> ' + escapeHtml(sede || 'Non indicata') + '</p>' +
+          '<p><strong>Argomento:</strong> ' + escapeHtml(argomento || 'Non indicato') + '</p>' +
+          '<p><strong>Messaggio:</strong><br>' + escapeHtml(messaggio || 'Nessun messaggio aggiuntivo').replace(/\\n/g, '<br>') + '</p>' +
+          '<p>La persona ha confermato di aver letto l’informativa privacy.</p>'
+      })
     });
+
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      console.error('Resend delivery failed:', result && result.name ? result.name : 'RESEND_API_ERROR');
+      return res.status(502).json({ error: 'Invio non riuscito. Riprova tra qualche minuto oppure contatta lo Studio via email.' });
+    }
 
     return res.status(200).json({ ok: true });
   } catch (error) {
     // Non registrare dati personali né credenziali nei log.
-    console.error('Contact email delivery failed:', error && error.code ? error.code : 'SMTP_ERROR');
+    console.error('Contact email delivery failed:', error && error.name ? error.name : 'RESEND_ERROR');
     return res.status(502).json({ error: 'Invio non riuscito. Riprova tra qualche minuto oppure contatta lo Studio via email.' });
   }
 };
