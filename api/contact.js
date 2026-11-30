@@ -1,5 +1,5 @@
 const MAX = 12000;
-const EMAIL_RE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[c]));
@@ -54,7 +54,7 @@ module.exports = async function handler(req, res) {
       messaggio || 'Nessun messaggio aggiuntivo',
       '',
       'La persona ha confermato di aver letto l’informativa privacy.'
-    ].join('\\n');
+    ].join('\n');
 
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -74,7 +74,7 @@ module.exports = async function handler(req, res) {
           '<p><strong>Telefono:</strong> ' + escapeHtml(telefono || 'Non indicato') + '</p>' +
           '<p><strong>Sede preferita:</strong> ' + escapeHtml(sede || 'Non indicata') + '</p>' +
           '<p><strong>Argomento:</strong> ' + escapeHtml(argomento || 'Non indicato') + '</p>' +
-          '<p><strong>Messaggio:</strong><br>' + escapeHtml(messaggio || 'Nessun messaggio aggiuntivo').replace(/\\n/g, '<br>') + '</p>' +
+          '<p><strong>Messaggio:</strong><br>' + escapeHtml(messaggio || 'Nessun messaggio aggiuntivo').replace(/\n/g, '<br>') + '</p>' +
           '<p>La persona ha confermato di aver letto l’informativa privacy.</p>'
       })
     });
