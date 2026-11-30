@@ -61,8 +61,15 @@ module.exports = async function handler(req, res) {
     if (JSON.stringify(body).length > MAX) {
       return res.status(413).json({ error: 'La richiesta è troppo lunga.' });
     }
-    // Campo-esca antispam: i visitatori reali lo lasciano vuoto.
-    if (body.website) return res.status(200).json({ ok: true });
+    // Campo-esca antispam: se viene compilato, rifiutiamo la richiesta.
+    // Non restituire mai un falso successo: nessuna email verrebbe inviata.
+    if (typeof body.website === 'string' && body.website.trim() !== '') {
+      console.warn('Contact form rejected: honeypot field populated');
+      return res.status(400).json({
+        error: 'La richiesta non è stata accettata. Ricarica la pagina e riprova.',
+        code: 'CONTACT_SPAM_REJECTED'
+      });
+    }
 
     const clean = (value, limit) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, limit);
     const nome = clean(body.nome, 160);
