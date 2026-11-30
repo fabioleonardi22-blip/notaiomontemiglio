@@ -7,6 +7,8 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  // Diagnostic marker: confirms which handler version is serving production.
+  res.setHeader('X-Contact-Handler', 'contact-v2');
 
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
@@ -54,17 +56,28 @@ module.exports = async function handler(req, res) {
     // Campo-esca antispam: i visitatori reali lo lasciano vuoto.
     if (body.website) return res.status(200).json({ ok: true });
 
-    const clean = (value, limit) => String(value || '').replace(/[\\u0000-\\u001f\\u007f]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, limit);
+    const clean = (value, limit) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, limit);
     const nome = clean(body.nome, 160);
     const email = clean(body.email, 254);
     const telefono = clean(body.telefono, 60);
     const sede = clean(body.sede, 80);
     const argomento = clean(body.argomento, 100);
     const messaggio = String(body.messaggio || '').replace(/\\u0000/g, '').trim().slice(0, 5000);
-    const privacy = body.privacy === true || body.privacy === 'on' || body.privacy === 'true';
+    // HTML checkboxes commonly arrive as the string "on". Normalize
+    // accepted affirmative values instead of relying on one exact encoding.
+    const privacyValue = String(body.privacy ?? '').trim().toLowerCase();
+    const privacy = body.privacy === true || ['on', 'true', '1', 'yes', 'si', 'sì'].includes(privacyValue);
 
-    if (!nome || !EMAIL_RE.test(email) || !privacy) {
-      return res.status(400).json({ error: 'Controlla nome, indirizzo email e conferma privacy.' });
+    const missing = [];
+    if (!nome) missing.push('nome');
+    if (!EMAIL_RE.test(email)) missing.push('email');
+    if (!privacy) missing.push('privacy');
+    if (missing.length) {
+      return res.status(400).json({
+        error: 'Controlla i campi obbligatori del modulo.',
+        code: 'CONTACT_VALIDATION_FAILED',
+        fields: missing
+      });
     }
     if ([nome, email, telefono, sede, argomento, messaggio].some(v => v.length > MAX)) {
       return res.status(400).json({ error: 'La richiesta è troppo lunga.' });
