@@ -16,7 +16,7 @@ document.getElementById('request').addEventListener('submit',async function(e){
     });
     const result=await response.json().catch(()=>({}));
     if(!response.ok) throw new Error(result.error||'Non è stato possibile inviare la richiesta.');
-    status.textContent='Richiesta inviata correttamente. Lo Studio ha ricevuto il tuo messaggio.';
+    status.textContent='Richiesta inviata correttamente. Il messaggio è stato inoltrato allo Studio.';
     status.dataset.state='success';
     const toast=document.getElementById('success-toast');
     if(toast){
@@ -29,7 +29,7 @@ document.getElementById('request').addEventListener('submit',async function(e){
     }
     form.reset();
   }catch(error){
-    status.textContent='Invio non riuscito. Riprova tra qualche minuto oppure contatta lo Studio via email.';
+    status.textContent=(error.message==='La richiesta non è stata accettata. Ricarica la pagina e riprova.') ? error.message : 'Invio non riuscito. La richiesta non è stata inoltrata. Riprova tra qualche minuto.';
     status.dataset.state='error';
   }finally{
     button.disabled=false;
