@@ -1,10 +1,10 @@
 const MAX_BODY_BYTES = 12000;
-const EMAIL_RE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function clean(value, max = 1000) {
   return String(value ?? '')
-    .replace(/[\\u0000-\\u001f\\u007f]/g, ' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
     .slice(0, max);
 }
@@ -76,7 +76,7 @@ module.exports = async function contactHandler(req, res) {
     const sede = clean(body.sede, 80);
     const argomento = clean(body.argomento, 100);
     const messaggio = String(body.messaggio || '')
-      .replace(/[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]/g, '')
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
       .trim()
       .slice(0, 5000);
     const privacy = body.privacy === true || ['on', 'true', '1'].includes(String(body.privacy || '').toLowerCase());
@@ -102,7 +102,7 @@ module.exports = async function contactHandler(req, res) {
       messaggio || 'Nessun messaggio aggiuntivo',
       '',
       'L’utente ha confermato di aver letto l’informativa privacy.'
-    ].join('\\n');
+    ].join('\n');
 
     const rows = [
       ['Nome e cognome', nome],
