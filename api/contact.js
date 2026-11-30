@@ -48,6 +48,9 @@ module.exports = async function handler(req, res) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return res.status(400).json({ error: 'Richiesta non valida.' });
     }
+    if (JSON.stringify(body).length > MAX) {
+      return res.status(413).json({ error: 'La richiesta è troppo lunga.' });
+    }
     // Campo-esca antispam: i visitatori reali lo lasciano vuoto.
     if (body.website) return res.status(200).json({ ok: true });
 
