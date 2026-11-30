@@ -13,6 +13,28 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: 'Metodo non consentito.' });
   }
 
+  // Accept requests only from the public site origins. This is a CSRF
+  // safeguard for browsers, not a substitute for rate limiting.
+  const allowedOrigins = new Set([
+    'https://notaiomontemiglio.it',
+    'https://www.notaiomontemiglio.it',
+    'https://notaiomontemiglio.vercel.app'
+  ]);
+  const origin = req.headers.origin;
+  if (!origin || !allowedOrigins.has(origin)) {
+    return res.status(403).json({ error: 'Origine della richiesta non autorizzata.' });
+  }
+
+  const contentType = String(req.headers['content-type'] || '').toLowerCase();
+  if (!contentType.startsWith('application/json')) {
+    return res.status(415).json({ error: 'Formato della richiesta non supportato.' });
+  }
+
+  const declaredLength = Number(req.headers['content-length'] || 0);
+  if (declaredLength > MAX) {
+    return res.status(413).json({ error: 'La richiesta è troppo lunga.' });
+  }
+
   const { RESEND_API_KEY } = process.env;
   const from = process.env.RESEND_FROM || 'onboarding@resend.dev';
   const to = process.env.RESEND_TO || 'dmontemiglio@notariato.it';
@@ -23,15 +45,19 @@ module.exports = async function handler(req, res) {
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return res.status(400).json({ error: 'Richiesta non valida.' });
+    }
     // Campo-esca antispam: i visitatori reali lo lasciano vuoto.
     if (body.website) return res.status(200).json({ ok: true });
 
-    const nome = String(body.nome || '').trim().slice(0, 160);
-    const email = String(body.email || '').trim().slice(0, 254);
-    const telefono = String(body.telefono || '').trim().slice(0, 60);
-    const sede = String(body.sede || '').trim().slice(0, 80);
-    const argomento = String(body.argomento || '').trim().slice(0, 100);
-    const messaggio = String(body.messaggio || '').trim().slice(0, 5000);
+    const clean = (value, limit) => String(value || '').replace(/[\\u0000-\\u001f\\u007f]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, limit);
+    const nome = clean(body.nome, 160);
+    const email = clean(body.email, 254);
+    const telefono = clean(body.telefono, 60);
+    const sede = clean(body.sede, 80);
+    const argomento = clean(body.argomento, 100);
+    const messaggio = String(body.messaggio || '').replace(/\\u0000/g, '').trim().slice(0, 5000);
     const privacy = body.privacy === true || body.privacy === 'on' || body.privacy === 'true';
 
     if (!nome || !EMAIL_RE.test(email) || !privacy) {
