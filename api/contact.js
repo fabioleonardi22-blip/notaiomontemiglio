@@ -37,12 +37,19 @@ module.exports = async function handler(req, res) {
     return res.status(413).json({ error: 'La richiesta è troppo lunga.' });
   }
 
-  const { RESEND_API_KEY } = process.env;
-  const from = process.env.RESEND_FROM || 'onboarding@resend.dev';
+  const { RESEND_API_KEY, RESEND_FROM } = process.env;
+  const from = String(RESEND_FROM || '').trim();
   const to = 'dmontemiglio@notariato.it';
 
-  if (!RESEND_API_KEY) {
-    return res.status(503).json({ error: 'Il servizio di invio non è ancora configurato. Contatta direttamente lo Studio.' });
+  if (!RESEND_API_KEY || !from) {
+    console.error('Contact mail configuration missing:', !RESEND_API_KEY ? 'RESEND_API_KEY' : 'RESEND_FROM');
+    return res.status(503).json({ error: 'Il servizio di invio non è ancora configurato. Riprova più tardi.' });
+  }
+  // The sender must belong to the domain verified in Resend. Never silently
+  // fall back to Resend's restricted onboarding sender in production.
+  if (!/^[^\\s@]+@notaiomontemiglio\\.it$/i.test(from)) {
+    console.error('Contact mail configuration invalid: RESEND_FROM must use the verified notaiomontemiglio.it domain');
+    return res.status(503).json({ error: 'Il servizio di invio non è configurato correttamente. Riprova più tardi.' });
   }
 
   try {
@@ -124,11 +131,15 @@ module.exports = async function handler(req, res) {
 
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
-      console.error('Resend delivery failed:', result && result.name ? result.name : 'RESEND_API_ERROR');
-      return res.status(502).json({ error: 'Invio non riuscito. Riprova tra qualche minuto oppure contatta lo Studio via email.' });
+      console.error('Resend delivery failed:', JSON.stringify({
+        httpStatus: response.status,
+        name: result && result.name ? result.name : 'RESEND_API_ERROR',
+        message: result && result.message ? String(result.message).slice(0, 300) : 'No provider message'
+      }));
+      return res.status(502).json({ error: 'Invio non riuscito. Riprova tra qualche minuto.' });
     }
 
-    return res.status(200).json({ ok: true });
+    return res.status(200).json({ ok: true, id: result.id || null });
   } catch (error) {
     if (error instanceof SyntaxError) {
       return res.status(400).json({ error: 'Il formato della richiesta non è valido.' });
