@@ -37,7 +37,7 @@ module.exports = async function handler(req, res) {
 
   const { RESEND_API_KEY } = process.env;
   const from = process.env.RESEND_FROM || 'onboarding@resend.dev';
-  const to = process.env.RESEND_TO || 'dmontemiglio@notariato.it';
+  const to = 'dmontemiglio@notariato.it';
 
   if (!RESEND_API_KEY) {
     return res.status(503).json({ error: 'Il servizio di invio non è ancora configurato. Contatta direttamente lo Studio.' });
