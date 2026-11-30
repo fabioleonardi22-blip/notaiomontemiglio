@@ -35,11 +35,11 @@ module.exports = async function handler(req, res) {
   }
 
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM_EMAIL;
-  const to = 'dmontemiglio@notariato.it';
+  const from = process.env.RESEND_FROM;
+  const to = process.env.RESEND_TO;
   const cc = 'daria.montemiglio@gmail.com';
-  if (!apiKey || !from) {
-    console.error('Contact configuration missing:', !apiKey ? 'RESEND_API_KEY' : 'RESEND_FROM_EMAIL');
+  if (!apiKey || !from || !to) {
+    console.error('Contact configuration missing:', !apiKey ? 'RESEND_API_KEY' : (!from ? 'RESEND_FROM' : 'RESEND_TO'));
     return res.status(503).json({ error: 'Il servizio di invio è momentaneamente in configurazione. Riprova più tardi.' });
   }
 
