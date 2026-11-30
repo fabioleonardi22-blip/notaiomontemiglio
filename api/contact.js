@@ -117,6 +117,9 @@ module.exports = async function handler(req, res) {
 
     return res.status(200).json({ ok: true });
   } catch (error) {
+    if (error instanceof SyntaxError) {
+      return res.status(400).json({ error: 'Il formato della richiesta non è valido.' });
+    }
     // Non registrare dati personali né credenziali nei log.
     console.error('Contact email delivery failed:', error && error.name ? error.name : 'RESEND_ERROR');
     return res.status(502).json({ error: 'Invio non riuscito. Riprova tra qualche minuto oppure contatta lo Studio via email.' });
