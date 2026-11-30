@@ -37,9 +37,13 @@ module.exports = async function handler(req, res) {
     return res.status(413).json({ error: 'La richiesta è troppo lunga.' });
   }
 
-  const { RESEND_API_KEY, RESEND_FROM } = process.env;
-  const from = String(RESEND_FROM || '').trim();
-  const to = 'dmontemiglio@notariato.it';
+  const { RESEND_API_KEY, RESEND_FROM, RESEND_TO, VERCEL_ENV } = process.env;
+  const from = String(RESEND_FROM || 'sito@notaiomontemiglio.it').trim();
+  // Gmail is permitted only for an explicitly configured Preview test.
+  // Production always delivers to the Studio's official Notariato mailbox.
+  const to = VERCEL_ENV === 'preview'
+    ? String(RESEND_TO || 'daria.montemiglio@gmail.com').trim()
+    : 'dmontemiglio@notariato.it';
 
   if (!RESEND_API_KEY || !from) {
     console.error('Contact mail configuration missing:', !RESEND_API_KEY ? 'RESEND_API_KEY' : 'RESEND_FROM');
