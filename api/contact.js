@@ -3,7 +3,11 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ALLOWED_ORIGINS = new Set([
   'https://notaiomontemiglio.it',
   'https://www.notaiomontemiglio.it',
-  'https://notaiomontemiglio.vercel.app'
+  'https://notaiomontemiglio.vercel.app',
+  // Vercel supplies this exact deployment hostname for Preview and Production.
+  ...(process.env.VERCEL_URL && /^[a-z0-9.-]+\.vercel\.app$/i.test(process.env.VERCEL_URL)
+    ? ['https://' + process.env.VERCEL_URL]
+    : [])
 ]);
 const clean = (value, limit = 1000) => String(value ?? '')
   .replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, limit);
