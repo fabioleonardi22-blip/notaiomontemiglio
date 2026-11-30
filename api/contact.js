@@ -40,16 +40,12 @@ module.exports = async function contactHandler(req, res) {
   }
 
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM;
-  const to = process.env.RESEND_TO;
-  const missing = [
-    !apiKey && 'RESEND_API_KEY',
-    !from && 'RESEND_FROM',
-    !to && 'RESEND_TO'
-  ].filter(Boolean);
+  // Resend test sender: recipient must be the verified account email.
+  const from = 'Studio Notarile Daria Montemiglio <onboarding@resend.dev>';
+  const to = 'daria.montemiglio@gmail.com';
 
-  if (missing.length) {
-    console.error('[contact] Missing environment variables:', missing.join(', '));
+  if (!apiKey) {
+    console.error('[contact] Missing environment variable: RESEND_API_KEY');
     return res.status(503).json({
       ok: false,
       code: 'CONTACT_CONFIGURATION_MISSING',
@@ -142,7 +138,6 @@ module.exports = async function contactHandler(req, res) {
       body: JSON.stringify({
         from,
         to: [to],
-        cc: ['daria.montemiglio@gmail.com'],
         reply_to: email,
         subject: 'Richiesta appuntamento - ' + nome,
         text,
