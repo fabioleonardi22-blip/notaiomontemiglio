@@ -686,18 +686,24 @@ button,a{ -webkit-tap-highlight-color:transparent }
 #request button[disabled]{opacity:.65;cursor:wait}
 
 
-/* Menu mobile: sempre integrato nella barra superiore, mai flottante */
+
+/* Menu mobile flottante in basso a destra, in forma quadrata */
 @media(max-width:767px){
-  .topbar{position:relative!important}
-  .topbar .nav{position:relative!important;display:flex!important;align-items:center!important;justify-content:space-between!important;flex-wrap:nowrap!important}
+  .topbar .nav{position:relative!important}
   .topbar .menu{
-    position:static!important;inset:auto!important;float:none!important;
-    display:inline-flex!important;align-items:center!important;justify-content:center!important;
-    flex:0 0 42px!important;width:42px!important;height:42px!important;
+    position:fixed!important;right:20px!important;bottom:20px!important;top:auto!important;left:auto!important;
+    z-index:10001!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;
+    width:58px!important;height:58px!important;min-width:58px!important;flex:0 0 58px!important;
     margin:0!important;padding:0!important;transform:none!important;
-    border:1px solid var(--gold)!important;border-radius:2px!important;
-    background:transparent!important;color:#fff!important;
-    box-shadow:none!important;z-index:auto!important;
+    border:1px solid var(--gold2)!important;border-radius:3px!important;
+    background:var(--green)!important;color:var(--gold2)!important;
+    box-shadow:0 8px 24px rgba(0,0,0,.28)!important;font-size:25px!important;
   }
-  .topbar .nav nav{position:absolute!important;top:100%!important;left:0!important;right:0!important}
+  .topbar .nav nav{
+    position:fixed!important;z-index:10000!important;
+    top:auto!important;left:auto!important;right:20px!important;bottom:90px!important;
+    width:min(290px,calc(100vw - 40px))!important;
+    padding:12px 18px 16px!important;background:var(--green)!important;
+    border:1px solid var(--gold)!important;box-shadow:0 12px 30px rgba(0,0,0,.25)!important;
+  }
 }
