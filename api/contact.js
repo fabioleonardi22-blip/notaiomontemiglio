@@ -35,10 +35,11 @@ module.exports = async function handler(req, res) {
   }
 
   const apiKey = process.env.RESEND_API_KEY;
-  const from = 'Sito studio <onboarding@resend.dev>';
-  const to = 'daria.montemiglio@gmail.com';
-  if (!apiKey) {
-    console.error('Contact configuration missing: RESEND_API_KEY');
+  const from = process.env.RESEND_FROM_EMAIL;
+  const to = 'dmontemiglio@notariato.it';
+  const cc = 'daria.montemiglio@gmail.com';
+  if (!apiKey || !from) {
+    console.error('Contact configuration missing:', !apiKey ? 'RESEND_API_KEY' : 'RESEND_FROM_EMAIL');
     return res.status(503).json({ error: 'Il servizio di invio è momentaneamente in configurazione. Riprova più tardi.' });
   }
 
@@ -102,7 +103,7 @@ module.exports = async function handler(req, res) {
     const providerResponse = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [to], reply_to: email, subject: 'Richiesta appuntamento - ' + nome, text, html })
+      body: JSON.stringify({ from, to: [to], cc: [cc], reply_to: email, subject: 'Richiesta appuntamento - ' + nome, text, html })
     });
     const providerResult = await providerResponse.json().catch(() => ({}));
     if (!providerResponse.ok) {
