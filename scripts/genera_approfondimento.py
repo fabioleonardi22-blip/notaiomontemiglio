@@ -158,7 +158,7 @@ def collect_sources():
 def normalize_quote(value):
     value = html.unescape(value).lower()
     value = re.sub(r"[^a-zàèéìòù0-9 ]+", " ", value)
-    return re.sub(r"\\s+", " ", value).strip()
+    return re.sub(r"\s+", " ", value).strip()
 def markdown_to_html(markdown):
     """Convertitore minimale e sicuro per il Markdown prodotto dal modello."""
     out = []
