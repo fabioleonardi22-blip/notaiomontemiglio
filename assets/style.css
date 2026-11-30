@@ -707,3 +707,14 @@ button,a{ -webkit-tap-highlight-color:transparent }
     border:1px solid var(--gold)!important;box-shadow:0 12px 30px rgba(0,0,0,.25)!important;
   }
 }
+
+
+/* Fallback del modulo contatti: invio tramite posta quando l'API non è disponibile */
+.mail-fallback{margin-top:20px;padding:18px 20px;border:1px solid #ddc9a4;background:#fffaf1;color:#171713;font-size:15px;line-height:1.6}
+.mail-fallback p{margin:0 0 12px}
+.mail-fallback .mail-note{margin:12px 0 0;font-size:13px}
+.mail-fallback .mail-actions{display:flex;flex-wrap:wrap;gap:10px}
+.mail-fallback .mail-actions a,.mail-fallback .mail-actions button{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:9px 14px;border:1px solid #c99a43;background:transparent;color:#071e17;font:inherit;font-size:14px;text-decoration:none;cursor:pointer}
+.mail-fallback .mail-actions a:hover,.mail-fallback .mail-actions button:hover{background:#f7f1e6}
+.mail-fallback a:focus-visible,.mail-fallback button:focus-visible{outline:2px solid #c99a43;outline-offset:3px}
+@media(max-width:600px){.mail-fallback{padding:16px}.mail-fallback .mail-actions{display:grid;grid-template-columns:1fr}.mail-fallback .mail-actions a,.mail-fallback .mail-actions button{width:100%}}
