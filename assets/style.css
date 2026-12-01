@@ -785,3 +785,17 @@ button,a{ -webkit-tap-highlight-color:transparent }
 @media(max-width:420px){
   .site-footer__main{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
+
+
+/* Collegamenti legali del footer disposti verticalmente */
+.site-footer__legal{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:flex-start!important;
+  gap:9px!important;
+}
+.site-footer__legal a{
+  display:block!important;
+  width:max-content;
+  max-width:100%;
+}
