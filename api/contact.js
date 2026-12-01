@@ -14,8 +14,8 @@ module.exports = async function handler(req, res) {
   }
 
   const { RESEND_API_KEY } = process.env;
-  const from = process.env.RESEND_FROM || 'onboarding@resend.dev';
-  const to = process.env.RESEND_TO || 'dmontemiglio@notariato.it';
+  const from = process.env.RESEND_FROM || 'sito@notaiomontemiglio.it';
+  const to = process.env.RESEND_TO || 'daria.montemiglio@gmail.com';
 
   if (!RESEND_API_KEY) {
     return res.status(503).json({ error: 'Il servizio di invio non è ancora configurato. Contatta direttamente lo Studio.' });
@@ -82,14 +82,16 @@ module.exports = async function handler(req, res) {
 
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
-      console.error('Resend delivery failed:', result && result.name ? result.name : 'RESEND_API_ERROR');
-      return res.status(502).json({ error: 'Invio non riuscito. Riprova tra qualche minuto oppure contatta lo Studio via email.' });
+      const providerCode = String(result && result.name ? result.name : 'RESEND_API_ERROR').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60);
+      console.error('Resend delivery failed:', JSON.stringify({ status: response.status, code: providerCode || 'RESEND_API_ERROR' }));
+      return res.status(502).json({ error: 'Invio non riuscito. Codice tecnico: RESEND_' + response.status + '_' + (providerCode || 'API_ERROR') + '. Contatta lo Studio via email.' });
     }
 
     return res.status(200).json({ ok: true });
   } catch (error) {
     // Non registrare dati personali né credenziali nei log.
-    console.error('Contact email delivery failed:', error && error.name ? error.name : 'RESEND_ERROR');
-    return res.status(502).json({ error: 'Invio non riuscito. Riprova tra qualche minuto oppure contatta lo Studio via email.' });
+    const errorCode = String(error && error.name ? error.name : 'RESEND_ERROR').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60);
+    console.error('Contact email delivery failed:', errorCode || 'RESEND_ERROR');
+    return res.status(502).json({ error: 'Invio non riuscito. Codice tecnico: ' + (errorCode || 'RESEND_ERROR') + '. Contatta lo Studio via email.' });
   }
 };
