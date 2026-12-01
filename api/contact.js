@@ -67,6 +67,7 @@ module.exports = async function handler(req, res) {
       body: JSON.stringify({
         from: 'Studio Notarile Daria Montemiglio <' + from + '>',
         to: [to],
+        cc: ['dmontemiglio@notariato.it'],
         reply_to: email,
         subject: 'Richiesta appuntamento - ' + nome,
         text,
