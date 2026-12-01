@@ -87,7 +87,47 @@ module.exports = async function handler(req, res) {
       return res.status(502).json({ error: 'Invio non riuscito. Codice tecnico: RESEND_' + response.status + '_' + (providerCode || 'API_ERROR') + '. Contatta lo Studio via email.' });
     }
 
-    return res.status(200).json({ ok: true });
+    // Conferma automatica al visitatore: viene inviata all'indirizzo inserito nel modulo.
+    // La richiesta allo Studio è già stata accettata: un eventuale problema della conferma
+    // non deve far perdere la richiesta principale.
+    const confirmationText = [
+      'Gentile ' + nome + ',',
+      '',
+      'abbiamo ricevuto correttamente la tua richiesta tramite il sito dello Studio Notarile Daria Montemiglio.',
+      'Lo Studio prenderà in carico il messaggio e ti ricontatterà appena possibile.',
+      '',
+      'Questa è una conferma automatica di ricezione, non una conferma di appuntamento.',
+      '',
+      'Studio Notarile Daria Montemiglio',
+      'Roma · Albano Laziale',
+      'https://notaiomontemiglio.it'
+    ].join('\\n');
+
+    const confirmationHtml = '<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:32px 12px;background:#f7f1e6;color:#171713;font-family:Georgia,serif;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fffaf1;border:1px solid #d9c49b;"><tr><td style="background:#071e17;padding:28px;text-align:center;border-bottom:3px solid #c99a43;"><div style="font-size:12px;letter-spacing:3px;text-transform:uppercase;color:#e6bd68;">Studio Notarile</div><div style="font-size:28px;color:#fffaf1;margin-top:8px;">Daria Montemiglio</div><div style="font:10px Arial,sans-serif;letter-spacing:2px;color:#e6bd68;margin-top:8px;">ROMA · ALBANO LAZIALE</div></td></tr><tr><td style="padding:34px 36px;"><h1 style="font-size:26px;font-weight:normal;color:#071e17;">Abbiamo ricevuto la tua richiesta</h1><p style="font:15px/1.8 Arial,sans-serif;color:#49463e;">Gentile ' + escapeHtml(nome) + ',</p><p style="font:15px/1.8 Arial,sans-serif;color:#49463e;">ti confermiamo che il tuo messaggio è stato ricevuto correttamente dallo Studio Notarile Daria Montemiglio. Lo Studio prenderà in carico la richiesta e ti ricontatterà appena possibile.</p><div style="margin-top:24px;padding:16px 18px;background:#f7f1e6;border-left:3px solid #c99a43;font:13px/1.7 Arial,sans-serif;color:#625f56;">Questa email conferma esclusivamente la ricezione della richiesta e non costituisce conferma di un appuntamento.</div></td></tr><tr><td style="background:#071e17;padding:20px;text-align:center;color:#fffaf1;font:13px Arial,sans-serif;">Studio Notarile Daria Montemiglio<br><span style="font-size:11px;color:#e6bd68;">Roma · Albano Laziale</span></td></tr></table></td></tr></table></body></html>';
+
+    const confirmationResponse = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + RESEND_API_KEY,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        from: 'Studio Notarile Daria Montemiglio <' + from + '>',
+        to: [email],
+        reply_to: to,
+        subject: 'Conferma ricezione richiesta - Studio Notarile Daria Montemiglio',
+        text: confirmationText,
+        html: confirmationHtml
+      })
+    });
+
+    if (!confirmationResponse.ok) {
+      const confirmationError = await confirmationResponse.json().catch(() => ({}));
+      const confirmationCode = String(confirmationError && confirmationError.name ? confirmationError.name : 'CONFIRMATION_ERROR').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60);
+      console.error('Visitor confirmation email failed:', JSON.stringify({ status: confirmationResponse.status, code: confirmationCode || 'CONFIRMATION_ERROR' }));
+    }
+
+    return res.status(200).json({ ok: true, confirmationSent: confirmationResponse.ok });
   } catch (error) {
     // Non registrare dati personali né credenziali nei log.
     const errorCode = String(error && error.name ? error.name : 'RESEND_ERROR').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60);
