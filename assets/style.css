@@ -726,3 +726,23 @@ button,a{ -webkit-tap-highlight-color:transparent }
 .site-footer__bottom a{color:#e6bd68}
 @media(max-width:700px){.site-footer__main{grid-template-columns:1fr 1fr;gap:30px 22px;padding-top:34px;padding-bottom:30px}.site-footer__identity{grid-column:1/-1}.site-footer__brand{font-size:29px}.site-footer__bottom{align-items:flex-start;flex-direction:column;gap:14px}.site-footer__bottom nav{flex-wrap:wrap;gap:12px 20px}}
 @media(max-width:420px){.site-footer__main{grid-template-columns:1fr;gap:24px}.site-footer__identity{grid-column:auto}.site-footer__bottom nav{gap:10px 16px}}
+
+
+/* Footer compatto a quattro colonne: sedi e policy come link diretti */
+.site-footer{padding:0}
+.site-footer__main{grid-template-columns:1.25fr 1.15fr .75fr .8fr;gap:clamp(22px,3vw,48px);padding-top:27px;padding-bottom:25px}
+.site-footer__brand{font-size:29px}
+.site-footer__role{margin:7px 0 3px}
+.site-footer__eyebrow{margin:3px 0 10px}
+.site-footer__contact,.site-footer__offices,.site-footer__legal{gap:7px}
+.site-footer__offices a,.site-footer__legal a{color:#fffaf1}
+.site-footer__offices a{margin:0}
+.site-footer__offices a:hover,.site-footer__legal a:hover{color:#e6bd68;text-decoration:underline}
+.site-footer__copyright{border-top:1px solid rgba(230,189,104,.22);padding:9px 32px 10px;text-align:center;color:#c9c1b2;font:11px 'DM Sans',Arial,sans-serif}
+@media(max-width:700px){
+ .site-footer__main{grid-template-columns:1fr 1fr;gap:22px;padding-top:25px;padding-bottom:22px}
+ .site-footer__identity{grid-column:1/-1}
+ .site-footer__brand{font-size:27px}
+ .site-footer__copyright{padding:10px 15px}
+}
+@media(max-width:420px){.site-footer__main{grid-template-columns:1fr 1fr;gap:20px 14px}}
