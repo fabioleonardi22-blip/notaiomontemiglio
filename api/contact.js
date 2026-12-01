@@ -1,44 +1,88 @@
-const MAX = 12000;
+const MAX_BODY_BYTES = 12000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (c) => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-}[c]));
 
-module.exports = async function handler(req, res) {
+function clean(value, max = 1000) {
+  return String(value ?? '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max);
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char]);
+}
+
+module.exports = async function contactHandler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
-    return res.status(405).json({ error: 'Metodo non consentito.' });
+    return res.status(405).json({ ok: false, code: 'METHOD_NOT_ALLOWED', message: 'Metodo non consentito.' });
   }
 
-  const { RESEND_API_KEY } = process.env;
-  const from = process.env.RESEND_FROM || 'onboarding@resend.dev';
-  const to = process.env.RESEND_TO || 'dmontemiglio@notariato.it';
+  // Accept only same-origin browser submissions; this works on the custom domain and Vercel previews.
+  const origin = req.headers.origin;
+  const host = String(req.headers.host || '').toLowerCase();
+  try {
+    if (!origin || new URL(origin).host.toLowerCase() !== host) {
+      return res.status(403).json({ ok: false, code: 'ORIGIN_NOT_ALLOWED', message: 'Ricarica la pagina e riprova.' });
+    }
+  } catch {
+    return res.status(403).json({ ok: false, code: 'INVALID_ORIGIN', message: 'Ricarica la pagina e riprova.' });
+  }
 
-  if (!RESEND_API_KEY) {
-    return res.status(503).json({ error: 'Il servizio di invio non è ancora configurato. Contatta direttamente lo Studio.' });
+  if (!String(req.headers['content-type'] || '').toLowerCase().includes('application/json')) {
+    return res.status(415).json({ ok: false, code: 'UNSUPPORTED_CONTENT_TYPE', message: 'Formato della richiesta non valido.' });
+  }
+
+  const apiKey = process.env.RESEND_API_KEY;
+  // Resend test sender: recipient must be the verified account email.
+  const from = 'Studio Notarile Daria Montemiglio <onboarding@resend.dev>';
+  const to = 'daria.montemiglio@gmail.com';
+
+  if (!apiKey) {
+    console.error('[contact] Missing environment variable: RESEND_API_KEY');
+    return res.status(503).json({
+      ok: false,
+      code: 'CONTACT_CONFIGURATION_MISSING',
+      message: 'Il servizio di invio non è ancora disponibile. Contatta lo Studio via email o telefono.'
+    });
   }
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
-    // Campo-esca antispam: i visitatori reali lo lasciano vuoto.
-    if (body.website) return res.status(200).json({ ok: true });
-
-    const nome = String(body.nome || '').trim().slice(0, 160);
-    const email = String(body.email || '').trim().slice(0, 254);
-    const telefono = String(body.telefono || '').trim().slice(0, 60);
-    const sede = String(body.sede || '').trim().slice(0, 80);
-    const argomento = String(body.argomento || '').trim().slice(0, 100);
-    const messaggio = String(body.messaggio || '').trim().slice(0, 5000);
-    const privacy = body.privacy === true || body.privacy === 'on' || body.privacy === 'true';
-
-    if (!nome || !EMAIL_RE.test(email) || !privacy) {
-      return res.status(400).json({ error: 'Controlla nome, indirizzo email e conferma privacy.' });
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return res.status(400).json({ ok: false, code: 'INVALID_BODY', message: 'Controlla i dati inseriti.' });
     }
-    if ([nome, email, telefono, sede, argomento, messaggio].some(v => v.length > MAX)) {
-      return res.status(400).json({ error: 'La richiesta è troppo lunga.' });
+    if (JSON.stringify(body).length > MAX_BODY_BYTES) {
+      return res.status(413).json({ ok: false, code: 'MESSAGE_TOO_LARGE', message: 'Il messaggio è troppo lungo.' });
+    }
+    if (clean(body.website, 200)) {
+      // Honeypot: silently acknowledge automated submissions without sending email.
+      return res.status(200).json({ ok: true });
+    }
+
+    const nome = clean(body.nome, 160);
+    const email = clean(body.email, 254).toLowerCase();
+    const telefono = clean(body.telefono, 60);
+    const sede = clean(body.sede, 80);
+    const argomento = clean(body.argomento, 100);
+    const messaggio = String(body.messaggio || '')
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+      .trim()
+      .slice(0, 5000);
+    const privacy = body.privacy === true || ['on', 'true', '1'].includes(String(body.privacy || '').toLowerCase());
+
+    const fields = [];
+    if (!nome) fields.push('nome');
+    if (!EMAIL_RE.test(email)) fields.push('email');
+    if (!privacy) fields.push('privacy');
+    if (fields.length) {
+      return res.status(400).json({ ok: false, code: 'VALIDATION_ERROR', fields, message: 'Controlla i campi obbligatori.' });
     }
 
     const text = [
@@ -53,43 +97,75 @@ module.exports = async function handler(req, res) {
       'Messaggio:',
       messaggio || 'Nessun messaggio aggiuntivo',
       '',
-      'La persona ha confermato di aver letto l’informativa privacy.'
+      'L’utente ha confermato di aver letto l’informativa privacy.'
     ].join('\n');
 
-    const emailTemplate = "<!doctype html><html lang=\"it\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light\"><title>Nuova richiesta</title></head>\n<body style=\"margin:0;padding:0;background:#f7f1e6;color:#171713;font-family:Georgia,'Times New Roman',serif;\">\n<div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">Nuova richiesta dal sito dello Studio Notarile Daria Montemiglio.</div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background:#f7f1e6;padding:32px 12px;\"><tr><td align=\"center\">\n<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"width:100%;max-width:600px;background:#fffaf1;border:1px solid #d9c49b;\">\n<tr><td style=\"background:#071e17;padding:30px 36px 26px;text-align:center;border-bottom:3px solid #c99a43;\"><div style=\"font-size:12px;letter-spacing:4px;text-transform:uppercase;color:#e6bd68;\">Studio Notarile</div><div style=\"font-size:30px;line-height:1.2;font-weight:normal;letter-spacing:1px;color:#fffaf1;margin-top:8px;\">Daria Montemiglio</div><div style=\"font-family:Arial,sans-serif;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:#e6bd68;margin-top:8px;\">Roma · Albano Laziale</div></td></tr>\n<tr><td style=\"padding:34px 36px 12px;\"><div style=\"font-family:Arial,sans-serif;font-size:10px;letter-spacing:2.5px;text-transform:uppercase;color:#a77a2e;\">Nuovo messaggio dal sito</div><h1 style=\"font-size:28px;line-height:1.2;font-weight:normal;color:#071e17;margin:10px 0 12px;\">Richiesta di appuntamento</h1><p style=\"font-family:Arial,sans-serif;font-size:14px;line-height:1.7;color:#625f56;margin:0;\">È stata ricevuta una nuova richiesta tramite il modulo contatti del sito. Di seguito i dati inviati.</p><div style=\"height:1px;background:#d9c49b;margin:24px 0 20px;\"></div>\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">\n<tr><td style=\"padding:11px 0;border-bottom:1px solid #eadfc9;width:36%;font-family:Arial,sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#98702d;\">Nome e cognome</td><td style=\"padding:11px 0;border-bottom:1px solid #eadfc9;font-family:Arial,sans-serif;font-size:14px;color:#171713;font-weight:bold;\">%%NOME%%</td></tr>\n<tr><td style=\"padding:11px 0;border-bottom:1px solid #eadfc9;font-family:Arial,sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#98702d;\">Email</td><td style=\"padding:11px 0;border-bottom:1px solid #eadfc9;font-family:Arial,sans-serif;font-size:14px;color:#171713;\"><a href=\"mailto:%%EMAIL%%\" style=\"color:#071e17;text-decoration:underline;\">%%EMAIL%%</a></td></tr>\n<tr><td style=\"padding:11px 0;border-bottom:1px solid #eadfc9;font-family:Arial,sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#98702d;\">Telefono</td><td style=\"padding:11px 0;border-bottom:1px solid #eadfc9;font-family:Arial,sans-serif;font-size:14px;color:#171713;\">%%TELEFONO%%</td></tr>\n<tr><td style=\"padding:11px 0;border-bottom:1px solid #eadfc9;font-family:Arial,sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#98702d;\">Sede preferita</td><td style=\"padding:11px 0;border-bottom:1px solid #eadfc9;font-family:Arial,sans-serif;font-size:14px;color:#171713;\">%%SEDE%%</td></tr>\n<tr><td style=\"padding:11px 0;border-bottom:1px solid #eadfc9;font-family:Arial,sans-serif;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#98702d;\">Argomento</td><td style=\"padding:11px 0;border-bottom:1px solid #eadfc9;font-family:Arial,sans-serif;font-size:14px;color:#171713;\">%%ARGOMENTO%%</td></tr></table>\n<div style=\"margin-top:25px;padding:20px 22px;background:#f7f1e6;border-left:3px solid #c99a43;\"><div style=\"font-family:Arial,sans-serif;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#98702d;margin-bottom:10px;\">Messaggio</div><div style=\"font-size:16px;line-height:1.7;color:#29271f;\">%%MESSAGGIO%%</div></div>\n<p style=\"font-family:Arial,sans-serif;font-size:11px;line-height:1.6;color:#777064;margin:22px 0 8px;\">Il richiedente ha confermato di aver letto l’informativa privacy.</p><p style=\"font-family:Arial,sans-serif;font-size:12px;line-height:1.6;color:#625f56;margin:0 0 24px;\">Per rispondere direttamente al richiedente, utilizza la funzione <strong>Rispondi</strong>: l’indirizzo è già impostato come destinatario della risposta.</p></td></tr>\n<tr><td style=\"background:#071e17;padding:20px 30px;text-align:center;border-top:1px solid #c99a43;\"><div style=\"font-size:15px;color:#fffaf1;\">Studio Notarile Daria Montemiglio</div><div style=\"font-family:Arial,sans-serif;font-size:10px;letter-spacing:1px;color:#e6bd68;margin-top:6px;\">ROMA · ALBANO LAZIALE</div><div style=\"font-family:Arial,sans-serif;font-size:10px;color:#c9c1b2;margin-top:12px;\">Messaggio generato automaticamente dal sito notaiomontemiglio.it</div></td></tr>\n</table></td></tr></table></body></html>";
+    const rows = [
+      ['Nome e cognome', nome],
+      ['Email', email],
+      ['Telefono', telefono || 'Non indicato'],
+      ['Sede preferita', sede || 'Non indicata'],
+      ['Argomento', argomento || 'Non indicato']
+    ].map(([label, value]) =>
+      '<tr><td style="padding:10px 0;border-bottom:1px solid #eadfc9;color:#98702d">' +
+      escapeHtml(label) +
+      '</td><td style="padding:10px 0;border-bottom:1px solid #eadfc9">' +
+      escapeHtml(value) + '</td></tr>'
+    ).join('');
 
-    const response = await fetch('https://api.resend.com/emails', {
+    const html = '<!doctype html><html lang="it"><head><meta charset="utf-8"></head>' +
+      '<body style="margin:0;padding:28px 12px;background:#f7f1e6;color:#171713;font-family:Georgia,serif">' +
+      '<main style="max-width:600px;margin:auto;background:#fffaf1;border:1px solid #d9c49b">' +
+      '<header style="padding:28px;text-align:center;background:#071e17;border-bottom:3px solid #c99a43;color:#fffaf1">' +
+      '<div style="font:11px Arial,sans-serif;letter-spacing:3px;color:#e6bd68">STUDIO NOTARILE</div>' +
+      '<div style="font-size:28px;margin-top:8px">Daria Montemiglio</div>' +
+      '<div style="font:10px Arial,sans-serif;letter-spacing:2px;color:#e6bd68;margin-top:8px">ROMA · ALBANO LAZIALE</div>' +
+      '</header><section style="padding:30px"><h1 style="font-size:25px;font-weight:normal;color:#071e17">Richiesta di appuntamento</h1>' +
+      '<table role="presentation" style="width:100%;border-collapse:collapse;font:14px Arial,sans-serif">' + rows + '</table>' +
+      '<div style="margin-top:24px;padding:18px;background:#f7f1e6;border-left:3px solid #c99a43">' +
+      '<div style="font:10px Arial,sans-serif;letter-spacing:2px;color:#98702d;margin-bottom:10px">MESSAGGIO</div>' +
+      '<div style="font-size:15px;line-height:1.7;white-space:pre-wrap">' + escapeHtml(messaggio || 'Nessun messaggio aggiuntivo') + '</div>' +
+      '</div><p style="font:11px Arial,sans-serif;color:#777064;margin-top:22px">Per rispondere al richiedente, utilizza Rispondi: l’indirizzo è impostato come Reply-To.</p>' +
+      '</section><footer style="padding:18px;text-align:center;background:#071e17;color:#e6bd68;font:11px Arial,sans-serif">notaiomontemiglio.it</footer>' +
+      '</main></body></html>';
+
+    const resendResponse = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
-        Authorization: 'Bearer ' + RESEND_API_KEY,
+        Authorization: 'Bearer ' + apiKey,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        from: 'Studio Notarile Daria Montemiglio <' + from + '>',
+        from,
         to: [to],
         reply_to: email,
         subject: 'Richiesta appuntamento - ' + nome,
         text,
-        html: emailTemplate
-          .replace(/%%NOME%%/g, escapeHtml(nome))
-          .replace(/%%EMAIL%%/g, escapeHtml(email))
-          .replace(/%%TELEFONO%%/g, escapeHtml(telefono || 'Non indicato'))
-          .replace(/%%SEDE%%/g, escapeHtml(sede || 'Non indicata'))
-          .replace(/%%ARGOMENTO%%/g, escapeHtml(argomento || 'Non indicato'))
-          .replace(/%%MESSAGGIO%%/g, escapeHtml(messaggio || 'Nessun messaggio aggiuntivo').replace(/\n/g, '<br>'))
+        html
       })
     });
 
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      console.error('Resend delivery failed:', result && result.name ? result.name : 'RESEND_API_ERROR');
-      return res.status(502).json({ error: 'Invio non riuscito. Riprova tra qualche minuto oppure contatta lo Studio via email.' });
+    const resendData = await resendResponse.json().catch(() => ({}));
+    if (!resendResponse.ok) {
+      console.error('[contact] Resend rejected email:', {
+        status: resendResponse.status,
+        name: clean(resendData.name || 'RESEND_ERROR', 100),
+        message: clean(resendData.message || 'No provider detail', 300)
+      });
+      return res.status(502).json({
+        ok: false,
+        code: 'EMAIL_PROVIDER_ERROR',
+        message: 'Non è stato possibile inviare la richiesta. Puoi contattare lo Studio via email o telefono.'
+      });
     }
 
-    return res.status(200).json({ ok: true });
+    return res.status(200).json({ ok: true, message: 'Richiesta inviata.', id: resendData.id || null });
   } catch (error) {
-    // Non registrare dati personali né credenziali nei log.
-    console.error('Contact email delivery failed:', error && error.name ? error.name : 'RESEND_ERROR');
-    return res.status(502).json({ error: 'Invio non riuscito. Riprova tra qualche minuto oppure contatta lo Studio via email.' });
+    console.error('[contact] Handler error:', error && error.name ? error.name : 'UNKNOWN_ERROR');
+    return res.status(500).json({
+      ok: false,
+      code: 'CONTACT_INTERNAL_ERROR',
+      message: 'Si è verificato un problema durante l’invio. Riprova oppure contatta lo Studio.'
+    });
   }
 };
