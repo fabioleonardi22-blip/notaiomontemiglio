@@ -707,3 +707,22 @@ button,a{ -webkit-tap-highlight-color:transparent }
     border:1px solid var(--gold)!important;box-shadow:0 12px 30px rgba(0,0,0,.25)!important;
   }
 }
+
+
+/* Footer istituzionale – Studio Notarile Daria Montemiglio */
+.site-footer{background:#04150f;color:#f7f1e6;padding:0;font:14px 'DM Sans',Arial,sans-serif;border-top:3px solid var(--gold)}
+.site-footer__main{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:48px;padding-top:48px;padding-bottom:42px}
+.site-footer__brand{display:inline-block;color:#fffaf1;font:normal 32px/1.15 'Playfair Display',Georgia,serif;letter-spacing:.2px}
+.site-footer__role{color:#e6bd68;font:14px/1.6 'DM Sans',Arial,sans-serif;margin:12px 0 5px}
+.site-footer__vat{color:#d5d0c5;font:13px 'DM Sans',Arial,sans-serif;margin:0}
+.site-footer__eyebrow{display:block;color:#e6bd68;font:11px 'DM Sans',Arial,sans-serif;letter-spacing:2.5px;text-transform:uppercase;margin:5px 0 16px}
+.site-footer__contact,.site-footer__offices{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.site-footer__contact a,.site-footer__offices a{color:#fffaf1;text-underline-offset:4px}
+.site-footer__contact a:hover,.site-footer__offices a:hover,.site-footer__bottom a:hover{color:#e6bd68;text-decoration:underline}
+.site-footer__offices>span:not(.site-footer__eyebrow){color:#e9e0d0}
+.site-footer__offices a{margin-top:5px;color:#e6bd68}
+.site-footer__bottom{border-top:1px solid rgba(230,189,104,.35);padding-top:18px;padding-bottom:20px;display:flex;justify-content:space-between;align-items:center;gap:20px;color:#c9c1b2;font:12px 'DM Sans',Arial,sans-serif}
+.site-footer__bottom nav{display:flex;gap:24px;align-items:center;font:12px 'DM Sans',Arial,sans-serif}
+.site-footer__bottom a{color:#e6bd68}
+@media(max-width:700px){.site-footer__main{grid-template-columns:1fr 1fr;gap:30px 22px;padding-top:34px;padding-bottom:30px}.site-footer__identity{grid-column:1/-1}.site-footer__brand{font-size:29px}.site-footer__bottom{align-items:flex-start;flex-direction:column;gap:14px}.site-footer__bottom nav{flex-wrap:wrap;gap:12px 20px}}
+@media(max-width:420px){.site-footer__main{grid-template-columns:1fr;gap:24px}.site-footer__identity{grid-column:auto}.site-footer__bottom nav{gap:10px 16px}}
