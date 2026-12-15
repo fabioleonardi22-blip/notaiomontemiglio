@@ -50,7 +50,7 @@ const b=document.querySelector('.menu'),n=document.querySelector('.nav nav');if(
         const date = document.createElement('small');
         date.textContent = item.date || '';
         const link = document.createElement('a');
-        link.href = item.url;
+        link.href = /^approfondimenti\/articoli\/[a-z0-9-]+\.html$/.test(item.url || '') ? item.url : 'approfondimenti.html';
         link.textContent = 'Leggi l’approfondimento →';
         card.append(category, title, desc, date, link);
         grid.appendChild(card);

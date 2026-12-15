@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Prepara una bozza editoriale usando contenuti istituzionali verificabili. Non pubblica."""
+"""Genera un approfondimento da fonti istituzionali verificabili e lo scrive nel repository.
+La pubblicazione su main avviene nel workflow GitHub Actions, solo dopo la validazione."""
 import datetime as dt
 import html
 import json
@@ -158,7 +159,7 @@ def collect_sources():
 def normalize_quote(value):
     value = html.unescape(value).lower()
     value = re.sub(r"[^a-zàèéìòù0-9 ]+", " ", value)
-    return re.sub(r"\\s+", " ", value).strip()
+    return re.sub(r"\s+", " ", value).strip()
 def markdown_to_html(markdown):
     """Convertitore minimale e sicuro per il Markdown prodotto dal modello."""
     out = []
@@ -170,7 +171,12 @@ def markdown_to_html(markdown):
                 out.append("</ul>")
                 in_list = False
             continue
-        if line.startswith("# "):
+        if line.startswith("### "):
+            if in_list:
+                out.append("</ul>")
+                in_list = False
+            out.append("<h3>" + html.escape(line[4:]) + "</h3>")
+        elif line.startswith("# "):
             if in_list:
                 out.append("</ul>")
                 in_list = False
@@ -194,24 +200,55 @@ def markdown_to_html(markdown):
         out.append("</ul>")
     return "\n".join(out)
 
-def main():
-    if not os.environ.get("GEMINI_API_KEY"):
-        raise SystemExit("Secret GEMINI_API_KEY mancante.")
-    today = dt.date.today()
-    sources = collect_sources()
-    prompt = f"""
-Sei un redattore giuridico-divulgativo per lo Studio Notarile Daria Montemiglio (Roma e Albano Laziale).
-Data: {today.isoformat()}.
-Prepara un articolo divulgativo per la pubblicazione automatica, non un parere e non una consulenza. Usa esclusivamente informazioni effettivamente documentate nelle fonti riportate qui sotto. Non inventare norme, date, sentenze, importi, aliquote, procedure o obblighi.
-Scegli un tema utile a cittadini, famiglie o imprese nelle categorie: Casa e compravendite; Successioni e donazioni; Famiglia e patrimonio; Imprese e società; Novità normative e fiscali.
-Prima di scrivere, confronta le fonti: devono esserci almeno DUE articoli istituzionali completi che trattino direttamente lo stesso tema o aspetti strettamente collegati. Se le fonti sono solo annunci di eventi, iniziative locali, titoli o comunicati non pertinenti tra loro, restituisci skip. Non riempire i vuoti con nozioni giuridiche generiche.
-Scrivi in italiano chiaro e sobrio, circa 450-650 parole, con titolo, introduzione, 2-3 sezioni H2 e conclusione pratica. Ogni affermazione giuridica o fiscale deve essere direttamente supportata dagli estratti forniti; se non è supportata, omettila o segnala che necessita di verifica notarile. Non introdurre norme, sentenze, aliquote, scadenze, procedure o obblighi non esplicitamente documentati dalle fonti. Le fonti di un articolo locale non dimostrano una regola nazionale.
-Includi meta description max 155 caratteri e slug. Inserisci una breve nota iniziale: "Contenuto divulgativo basato sulle fonti istituzionali citate. Non sostituisce la valutazione del caso concreto."
-Rispondi skip se non puoi sostenere un approfondimento utile con almeno due fonti dirette e coerenti.
-Per ogni affermazione fattuale o giuridica sostanziale, inserisci una voce evidence con claim, source_url e exact_quote: una citazione letterale continua di almeno 12 parole copiata dall’estratto di quella fonte. Le fonti devono sostenere davvero le affermazioni; non basta aggiungere link generici. Se le fonti non documentano un tema in modo sufficiente, restituisci skip.\nRispondi esclusivamente con JSON valido: title, slug, category, meta_description, article_markdown, sources (array di oggetti name,url), evidence (array di oggetti claim, source_url, exact_quote), oppure skip e reason.
-FONTI ISTITUZIONALI:
-{json.dumps(sources, ensure_ascii=False)}
-"""
+
+
+class Rejected(Exception):
+    """Bozza non conforme ai controlli: può essere rigenerata."""
+
+
+def validate(article, sources):
+    if not isinstance(article, dict):
+        raise Rejected("La risposta deve essere un oggetto JSON.")
+    required = ("title", "slug", "category", "meta_description", "article_markdown")
+    if any(not isinstance(article.get(key), str) or not article[key].strip() for key in required):
+        raise Rejected("Mancano title, slug, category, meta_description o article_markdown.")
+    slug = re.sub(r"[^a-z0-9-]+", "-", article["slug"].lower()).strip("-")[:80]
+    if not slug:
+        raise Rejected("Slug non valido.")
+    allowed_sources = {item["url"]: item for item in sources}
+    selected_urls = set()
+    for item in article.get("sources", []):
+        url = item.get("url", "") if isinstance(item, dict) else ""
+        if safe_url(url) and url in allowed_sources:
+            selected_urls.add(url)
+    if len(selected_urls) < 2:
+        raise Rejected("Devi citare almeno due fonti presenti nell'elenco fornito, con url identico.")
+    evidence = article.get("evidence", [])
+    source_text = {item["url"]: item["extract"] for item in sources}
+    if not isinstance(evidence, list) or len(evidence) < 3:
+        raise Rejected("Servono almeno tre voci evidence.")
+    evidence_urls = set()
+    for entry in evidence:
+        if not isinstance(entry, dict):
+            raise Rejected("Ogni evidence deve essere un oggetto con claim, source_url, exact_quote.")
+        claim = entry.get("claim", "")
+        url = entry.get("source_url", "")
+        quote = str(entry.get("exact_quote", "")).strip()
+        if not claim or url not in selected_urls:
+            raise Rejected("Ogni evidence deve avere un claim e un source_url tra le fonti selezionate.")
+        if len(quote.split()) < 12:
+            raise Rejected("Ogni exact_quote deve avere almeno 12 parole.")
+        if normalize_quote(quote) not in normalize_quote(source_text.get(url, "")):
+            raise Rejected("Una exact_quote non è presente alla lettera nell'estratto della fonte indicata: copiala senza modifiche.")
+        evidence_urls.add(url)
+    if len(evidence_urls) < 2:
+        raise Rejected("Le prove devono provenire da almeno due fonti diverse.")
+    if (Path("approfondimenti/articoli") / f"{slug}.html").exists():
+        raise Rejected(f"Lo slug {slug} esiste già: scegli un tema o uno slug diverso.")
+    return slug, selected_urls, allowed_sources
+
+
+def ask_model(prompt):
     model = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
     endpoint = (
         "https://generativelanguage.googleapis.com/v1beta/models/"
@@ -274,39 +311,44 @@ FONTI ISTITUZIONALI:
         feedback = result.get("promptFeedback", {})
         raise SystemExit(f"Risposta Gemini non valida o bloccata; bozza non salvata. Dettaglio: {feedback or str(exc)}")
 
-    if article.get("skip"):
-        raise SystemExit("Nessuna bozza adatta: " + str(article.get("reason", "fonti insufficienti")))
-    required = ("title", "slug", "category", "meta_description", "article_markdown")
-    if any(not isinstance(article.get(key), str) or not article[key].strip() for key in required):
-        raise SystemExit("Risposta del modello incompleta: bozza non salvata.")
-    slug = re.sub(r"[^a-z0-9-]+", "-", article["slug"].lower()).strip("-")[:80]
-    if not slug:
-        raise SystemExit("Slug non valido.")
-    source_rows = []
-    allowed_sources = {item["url"]: item for item in sources}
-    selected_urls = set()
-    for item in article.get("sources", []):
-        url = item.get("url", "")
-        if safe_url(url) and url in allowed_sources:
-            selected_urls.add(url)
-            source_rows.append(f"- [{allowed_sources[url]['title']}]({url})")
-    if len(selected_urls) < 2:
-        raise SystemExit("Bozza scartata: non cita almeno due articoli istituzionali effettivamente letti.")
-    evidence = article.get("evidence", [])
-    source_text = {item["url"]: item["extract"] for item in sources}
-    if not isinstance(evidence, list) or len(evidence) < 3:
-        raise SystemExit("Pubblicazione annullata: servono almeno tre prove testuali.")
-    evidence_urls = set()
-    for entry in evidence:
-        claim = entry.get("claim", "")
-        url = entry.get("source_url", "")
-        quote = entry.get("exact_quote", "").strip()
-        if (not claim or url not in selected_urls or len(quote.split()) < 12
-                or normalize_quote(quote) not in normalize_quote(source_text.get(url, ""))):
-            raise SystemExit("Pubblicazione annullata: citazione non letterale, non verificata o non collegata a una fonte selezionata.")
-        evidence_urls.add(url)
-    if len(evidence_urls) < 2:
-        raise SystemExit("Pubblicazione annullata: le prove devono provenire da almeno due fonti pertinenti.")
+    return article
+
+def main():
+    if not os.environ.get("GEMINI_API_KEY"):
+        raise SystemExit("Secret GEMINI_API_KEY mancante.")
+    today = dt.date.today()
+    sources = collect_sources()
+    prompt = f"""
+Sei un redattore giuridico-divulgativo per lo Studio Notarile Daria Montemiglio (Roma e Albano Laziale).
+Data: {today.isoformat()}.
+Prepara un articolo divulgativo per la pubblicazione automatica, non un parere e non una consulenza. Usa esclusivamente informazioni effettivamente documentate nelle fonti riportate qui sotto. Non inventare norme, date, sentenze, importi, aliquote, procedure o obblighi.
+Scegli un tema utile a cittadini, famiglie o imprese nelle categorie: Casa e compravendite; Successioni e donazioni; Famiglia e patrimonio; Imprese e società; Novità normative e fiscali.
+Prima di scrivere, confronta le fonti: devono esserci almeno DUE articoli istituzionali completi che trattino direttamente lo stesso tema o aspetti strettamente collegati. Se le fonti sono solo annunci di eventi, iniziative locali, titoli o comunicati non pertinenti tra loro, restituisci skip. Non riempire i vuoti con nozioni giuridiche generiche.
+Scrivi in italiano chiaro e sobrio, circa 450-650 parole, con titolo, introduzione, 2-3 sezioni H2 e conclusione pratica. Ogni affermazione giuridica o fiscale deve essere direttamente supportata dagli estratti forniti; se non è supportata, omettila o segnala che necessita di verifica notarile. Non introdurre norme, sentenze, aliquote, scadenze, procedure o obblighi non esplicitamente documentati dalle fonti. Le fonti di un articolo locale non dimostrano una regola nazionale.
+Includi meta description max 155 caratteri e slug. Inserisci una breve nota iniziale: "Contenuto divulgativo basato sulle fonti istituzionali citate. Non sostituisce la valutazione del caso concreto."
+Rispondi skip se non puoi sostenere un approfondimento utile con almeno due fonti dirette e coerenti.
+Per ogni affermazione fattuale o giuridica sostanziale, inserisci una voce evidence con claim, source_url e exact_quote: una citazione letterale continua di almeno 12 parole copiata dall’estratto di quella fonte. Le fonti devono sostenere davvero le affermazioni; non basta aggiungere link generici. Se le fonti non documentano un tema in modo sufficiente, restituisci skip.\nRispondi esclusivamente con JSON valido: title, slug, category, meta_description, article_markdown, sources (array di oggetti name,url), evidence (array di oggetti claim, source_url, exact_quote), oppure skip e reason.
+FONTI ISTITUZIONALI:
+{json.dumps(sources, ensure_ascii=False)}
+"""
+    feedback = ""
+    for attempt in range(1, 4):
+        article = ask_model(prompt + feedback)
+        if isinstance(article, dict) and article.get("skip"):
+            print("Nessun articolo adatto questa settimana: " + str(article.get("reason", "fonti insufficienti")))
+            return
+        try:
+            slug, selected_urls, allowed_sources = validate(article, sources)
+            break
+        except Rejected as exc:
+            print(f"Tentativo {attempt}/3 scartato: {exc}")
+            feedback = (
+                "\n\nLA BOZZA PRECEDENTE È STATA SCARTATA. Motivo: " + str(exc)
+                + " Riscrivi l'intero JSON rispettando tutte le regole: almeno tre evidence, da almeno due fonti diverse, "
+                "ciascuna con exact_quote copiata alla lettera dall'estratto (almeno 12 parole consecutive)."
+            )
+    else:
+        raise SystemExit("Pubblicazione annullata: nessuna bozza ha superato i controlli dopo 3 tentativi.")
     target = Path("approfondimenti/articoli")
     target.mkdir(parents=True, exist_ok=True)
     path = target / f"{slug}.html"
@@ -324,7 +366,7 @@ FONTI ISTITUZIONALI:
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="{description_html}"><meta name="robots" content="index,follow">
 <title>{title_html} | Studio Daria Montemiglio</title>
-<link rel="canonical" href="https://notaiomontemiglio.vercel.app/approfondimenti/articoli/{slug}.html">
+<link rel="canonical" href="https://notaiomontemiglio.it/approfondimenti/articoli/{slug}.html">
 <link rel="stylesheet" href="../../assets/style.css"></head><body>
 <header class="topbar"><div class="wrap nav"><a class="brand" href="../../index.html"><span class="monogram">DM</span><span class="brandname">DARIA MONTEMIGLIO<small>NOTAIO</small></span></a><nav><a href="../../index.html">Home</a><a href="../../studio.html">Lo Studio</a><a href="../../attivita.html">Attività</a><a href="../../approfondimenti.html">Approfondimenti</a><a href="../../sedi.html">Sedi</a><a href="../../contatti.html">Contatti</a></nav></div></header>
 <main class="section"><article class="wrap" style="max-width:850px"><p class="eyebrow">Approfondimenti · {category_html}</p><h1>{title_html}</h1><p class="insights-intro-note">Contenuto divulgativo basato sulle fonti istituzionali indicate. Aggiornato al {today.isoformat()}. Non sostituisce la valutazione del caso concreto.</p><img class="article-hero-image" src="../../assets/Studio%20legale%20classico%20con%20scrivania%20in%20legno.png" alt="Studio notarile elegante con libreria di volumi giuridici e scrivania in legno"><div class="article-body">{body_html}</div><section class="insights-sources"><h2>Fonti</h2><ul>{sources_html}</ul></section><p><a href="../../approfondimenti.html">← Torna agli Approfondimenti</a></p></article></main>
