@@ -319,7 +319,7 @@ def main():
     today = dt.date.today()
     sources = collect_sources()
     prompt = f"""
-Sei un redattore giuridico-divulgativo per lo Studio Notarile Daria Montemiglio (Roma e Albano Laziale).
+Sei un redattore giuridico-divulgativo per lo Studio Notarile Daria Montemiglio (Roma).
 Data: {today.isoformat()}.
 Prepara un articolo divulgativo per la pubblicazione automatica, non un parere e non una consulenza. Usa esclusivamente informazioni effettivamente documentate nelle fonti riportate qui sotto. Non inventare norme, date, sentenze, importi, aliquote, procedure o obblighi.
 Scegli un tema utile a cittadini, famiglie o imprese nelle categorie: Casa e compravendite; Successioni e donazioni; Famiglia e patrimonio; Imprese e società; Novità normative e fiscali.
@@ -370,7 +370,7 @@ FONTI ISTITUZIONALI:
 <link rel="stylesheet" href="../../assets/style.css"></head><body>
 <header class="topbar"><div class="wrap nav"><a class="brand" href="../../index.html"><span class="monogram">DM</span><span class="brandname">DARIA MONTEMIGLIO<small>NOTAIO</small></span></a><nav><a href="../../index.html">Home</a><a href="../../studio.html">Lo Studio</a><a href="../../attivita.html">Attività</a><a href="../../approfondimenti.html">Approfondimenti</a><a href="../../sedi.html">Sedi</a><a href="../../contatti.html">Contatti</a></nav></div></header>
 <main class="section"><article class="wrap" style="max-width:850px"><p class="eyebrow">Approfondimenti · {category_html}</p><h1>{title_html}</h1><p class="insights-intro-note">Contenuto divulgativo basato sulle fonti istituzionali indicate. Aggiornato al {today.isoformat()}. Non sostituisce la valutazione del caso concreto.</p><img class="article-hero-image" src="../../assets/Studio%20legale%20classico%20con%20scrivania%20in%20legno.png" alt="Studio notarile elegante con libreria di volumi giuridici e scrivania in legno"><div class="article-body">{body_html}</div><section class="insights-sources"><h2>Fonti</h2><ul>{sources_html}</ul></section><p><a href="../../approfondimenti.html">← Torna agli Approfondimenti</a></p></article></main>
-<footer><div class="wrap foot"><span>© {today.year} Studio Notarile Daria Montemiglio</span><span>Roma · Albano Laziale</span><a href="../../privacy-policy.html">Privacy Policy</a><a href="../../cookie-policy.html">Cookie Policy</a></div></footer>
+<footer><div class="wrap foot"><span>© {today.year} Studio Notarile Daria Montemiglio</span><span>Notaio a Roma</span><a href="../../privacy-policy.html">Privacy Policy</a><a href="../../cookie-policy.html">Cookie Policy</a></div></footer>
 <script src="../../assets/site.js"></script></body></html>"""
     path.write_text(article_html, encoding="utf-8")
 
