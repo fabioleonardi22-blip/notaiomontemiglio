@@ -839,3 +839,11 @@ button,a{ -webkit-tap-highlight-color:transparent }
   .hero h1{font-size:31px!important}
   .hero-copy{padding-left:6px!important;padding-right:6px!important}
 }
+
+/* Footer: la mail non va mai a capo e ha lo spazio necessario */
+.site-footer__contact a[href^="mailto:"]{overflow-wrap:normal!important;word-break:normal!important;white-space:nowrap}
+.site-footer__main{grid-template-columns:1.1fr 1.6fr .8fr .9fr!important}
+@media(max-width:700px){
+  .site-footer__main{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .site-footer__contact{grid-column:1/-1!important}
+}
